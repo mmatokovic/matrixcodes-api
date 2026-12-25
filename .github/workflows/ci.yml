@@ -31,17 +31,57 @@ jobs:
             build/reports/jacoco/test/
             build/test-results/test/
           if-no-files-found: ignore
-      - name: Scan source and packaged dependencies
+      - name: Scan source for secrets
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           version: v0.77.0
           scan-type: fs
           scan-ref: .
-          scanners: vuln,secret
+          scanners: secret
+          exit-code: '1'
+          skip-dirs: .git,.gradle,.kotlin,.cache,_pgdata,build
+          cache: false
+      - name: Scan packaged runtime dependencies
+        id: runtime-scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          skip-setup-trivy: true
+          # rootfs mode enables Trivy's nested JAR analyzer; fs mode does not.
+          scan-type: rootfs
+          scan-ref: build/libs
+          scanners: vuln
+          vuln-type: library
           severity: HIGH,CRITICAL
           ignore-unfixed: false
           exit-code: '1'
-          skip-dirs: .git,.gradle,.kotlin,.cache,_pgdata
+          format: json
+          list-all-pkgs: true
+          output: trivy-runtime.json
+      - name: Verify that the runtime JAR was actually scanned
+        if: always() && steps.runtime-scan.outcome != 'skipped'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          report = json.loads(pathlib.Path("trivy-runtime.json").read_text())
+          results = [r for r in report.get("Results", []) if r.get("Type") == "jar"]
+          packages = {p["Name"] for r in results for p in r.get("Packages", [])}
+          expected = {"com.google.zxing:core", "org.springframework.boot:spring-boot", "org.postgresql:r2dbc-postgresql"}
+          assert expected <= packages, f"Runtime scan missed expected dependencies: {expected - packages}"
+          print(f"Identified {len(packages)} JVM runtime packages")
+          findings = [v for r in results for v in r.get("Vulnerabilities", [])]
+          for v in findings:
+              print(v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), v["Severity"])
+          assert not findings, "High/critical runtime vulnerability findings"
+          PY
+      - name: Upload runtime vulnerability scan
+        if: always() && steps.runtime-scan.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-vulnerability-scan
+          path: trivy-runtime.json
+          if-no-files-found: ignore
       - name: Smoke test local startup and loopback binding
         shell: bash
         run: |
