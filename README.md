@@ -13,7 +13,7 @@ docker compose up -d --wait
 
 API: http://localhost:8081/v1/matrixcodes. [OpenAPI contract](src/main/resources/spec/openapi.yaml), also served as `GET /v1/matrixcodes/openapi.yaml`.
 
-Database connection settings: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. The Compose database is intentionally PostgreSQL 16 latest patch and loopback-only: existing PostgreSQL 16 data does not require a major-version upgrade. Defaults are for local development only. No sample data is inserted on startup. Before exposing this service beyond localhost, configure authentication, authorization, TLS, rate limits and secrets; this project is not an anonymously writable production service.
+Database connection settings: `DB_URL`, `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`. The Compose database is intentionally PostgreSQL 16 latest patch and loopback-only: existing PostgreSQL 16 data does not require a major-version upgrade. Defaults are for local development only. No sample data is inserted on startup. Before exposing this service beyond localhost, configure authentication, authorization, TLS, rate limits and secrets; this project is not an anonymously writable production service.
 
 ## Examples
 
@@ -41,7 +41,7 @@ curl -fi -H 'Content-Type: application/json' \
   http://localhost:8081/v1/matrixcodes
 ```
 
-The decode response contains `data` and canonical `format`. Retail symbologies may append / validate a checksum; Codabar start/stop characters are omitted by the reader. Without a format filter, equivalent UPC-A/EAN-13 symbols may be identified according to the reader's conventions. The decoder returns a single supported symbol from the first image frame.
+The decode response contains `data` and canonical `format`. Retail symbologies may append / validate a checksum; Codabar start/stop characters are omitted by the reader. Without a format filter, equivalent UPC-A/EAN-13 symbols may be identified according to the reader's conventions. The decoder returns a single supported symbol from the first image frame. MaxiCode requires a tightly cropped, unrotated image. Code 39 uses its standard alphabet, not the ambiguous extended ASCII interpretation.
 
 | Group | Generate and decode | Decode only |
 |---|---|---|
@@ -78,6 +78,6 @@ Existing persisted records and table schema are retained. The timestamp JSON key
 java -jar build/libs/matrixcodes-api-0.1.0-SNAPSHOT.jar
 ```
 
-The build pins Spring Boot 4.2.1, Kotlin 2.5.0, Gradle 9.9.4 (with distribution checksum) and ZXing 3.6.0; framework dependencies follow the Spring Boot BOM. Unit tests cover the 13 writable formats, all 40 standard QR versions, GIF and invalid input. HTTP integration tests exercise a real application with PostgreSQL via Testcontainers, stateless round trips and persisted resource lifecycle. GitHub Actions runs tests and packages the jar on PRs and main.
+The build pins Spring Boot 4.2.1, Kotlin 2.5.0, Gradle 9.9.4 (with distribution checksum) and ZXing 3.6.0; framework dependencies follow the Spring Boot BOM. Unit tests cover the 13 writable formats, all 40 standard QR versions, independent upstream fixtures for the three decode-only formats, GIF and invalid input. HTTP integration tests exercise a real application with PostgreSQL via Testcontainers, stateless round trips and persisted resource lifecycle. GitHub Actions runs tests and packages the jar on PRs and main.
 
 [GPL-3.0 license](LICENCE) · [Mislav Matoković](https://github.com/mmatokovic)

@@ -95,6 +95,8 @@ class MatrixcodesApiApplicationTests(@Autowired private val client: WebTestClien
             .exchange().expectStatus().isBadRequest
         client.post().uri("/v1/matrixcodes/decode").contentType(MediaType.TEXT_PLAIN)
             .bodyValue("not an image").exchange().expectStatus().isEqualTo(415)
+        client.post().uri("/v1/matrixcodes/decode").contentType(MediaType.IMAGE_PNG)
+            .bodyValue(ByteArray(4 * 1024 * 1024 + 1)).exchange().expectStatus().isEqualTo(413)
         client.get().uri("/v1/matrixcodes/not-a-uuid").exchange().expectStatus().isBadRequest
         client.get().uri("/v1/matrixcodes?limit=0").exchange().expectStatus().isBadRequest
         client.get().uri("/v1/matrixcodes/formats").exchange().expectStatus().isOk

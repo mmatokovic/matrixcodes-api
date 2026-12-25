@@ -117,15 +117,17 @@ class BarcodeCodec {
             DecodeHintType.TRY_HARDER to true,
             DecodeHintType.POSSIBLE_FORMATS to possibleFormats.map { it.zxing },
             DecodeHintType.ALSO_INVERTED to true,
+            // ITF permits even lengths starting at 2; ZXing's default list is more restrictive.
+            DecodeHintType.ALLOWED_LENGTHS to (2..80 step 2).toList().toIntArray(),
         )
         val result = try {
             MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(source)), hints)
         } catch (_: ReaderException) {
-            throw ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "No supported barcode found")
+            throw ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "No supported barcode found")
         }
         val actual = CodeFormat.fromZxing(result.barcodeFormat)
         if (actual !in possibleFormats) {
-            throw ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "No barcode of the requested format found")
+            throw ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "No barcode of the requested format found")
         }
         DecodeResponse(result.text, actual.value)
     }
@@ -165,6 +167,10 @@ class BarcodeCodec {
         }
         val format = CodeFormat.parse(request.format)
         if (!format.writable) bad("Requested format supports decoding only")
+        // Extended Code 39 shares the same symbol type and cannot be auto-distinguished by the reader.
+        if (format == CodeFormat.CODE_39 && request.data.any { it !in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%" }) {
+            bad("Code 39 supports the standard alphabet only")
+        }
         val size = Regex("([0-9]{2,4})[xX]([0-9]{2,4})").matchEntire(request.size)
             ?: bad("Size must use WIDTHxHEIGHT")
         val (w, h) = size.destructured
@@ -199,7 +205,11 @@ class BarcodeCodec {
                 hints[EncodeHintType.CHARACTER_SET] = "UTF-8"
             }
             CodeFormat.AZTEC, CodeFormat.PDF_417 -> hints[EncodeHintType.CHARACTER_SET] = "UTF-8"
-            else -> Unit
+            else -> {
+                // ZXing's one-dimensional margin is the combined left/right space in modules.
+                // UPC-E needs a longer quiet zone than its default writer supplies.
+                hints[EncodeHintType.MARGIN] = 24
+            }
         }
         return try {
             // Data Matrix and Aztec writers do not consistently add a quiet zone.
@@ -233,5 +243,5 @@ class BarcodeCodec {
     }
 
     private fun bad(message: String): Nothing = throw ResponseStatusException(HttpStatus.BAD_REQUEST, message)
-    private fun tooLarge(message: String): Nothing = throw ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, message)
+    private fun tooLarge(message: String): Nothing = throw ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, message)
 }

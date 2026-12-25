@@ -35,6 +35,7 @@ class BarcodeCodecTests {
         "upca,036000291452,036000291452",
         "upce,0123456,01234565",
         "itf,123456,123456",
+        "itf,1234,1234",
     )
     fun roundTrip(format: String, data: String, expected: String) = runBlocking {
         val generated = codec.generate(GenerateRequest(data, format, "600x400"))
@@ -62,6 +63,21 @@ class BarcodeCodecTests {
     }
 
     @Test
+    fun independentlyDecodeReadOnlyFormats() = runBlocking {
+        val samples = listOf(
+            Triple("maxicode", "[)>\u001e01\u001d96123450000\u001d222\u001d111\u001dMODE4", "maxicode.png"),
+            Triple("rss14", "00821935106427", "rss14.png"),
+            Triple("rssexpanded", "(01)90012345678908(3922)795", "rssexpanded.png"),
+        )
+        for ((format, expected, file) in samples) {
+            val bytes = requireNotNull(javaClass.getResourceAsStream("/barcodes/$file")).use { it.readBytes() }
+            val decoded = codec.decode(bytes, MediaType.IMAGE_PNG, format)
+            assertEquals(expected, decoded.data)
+            assertEquals(format, decoded.format)
+        }
+    }
+
+    @Test
     fun capabilities() {
         val capabilities = codec.capabilities()
         assertEquals(16, capabilities.size)
@@ -81,6 +97,7 @@ class BarcodeCodecTests {
             GenerateRequest("x", qrErrorCorrection = "Z"),
             GenerateRequest("x", format = "code128", qrVersion = 1),
             GenerateRequest("invalid", format = "ean13"),
+            GenerateRequest("lowercase", format = "code39"),
         )
         invalid.forEach { request ->
             val ex = assertThrows(ResponseStatusException::class.java) {
