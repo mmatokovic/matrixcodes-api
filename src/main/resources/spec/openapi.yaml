@@ -6,7 +6,7 @@ info:
     Encode and decode 1D and 2D barcodes. The singular /v1/matrixcode
     prefix is a compatibility alias for /v1/matrixcodes.
 servers:
-  - url: http://localhost:8081/v1
+  - url: http://127.0.0.1:8081/v1
 paths:
   /matrixcodes/formats:
     get:

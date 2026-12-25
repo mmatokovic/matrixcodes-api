@@ -11,9 +11,9 @@ docker compose up -d --wait
 ./gradlew bootRun
 ```
 
-API: http://localhost:8081/v1/matrixcodes. [OpenAPI contract](src/main/resources/spec/openapi.yaml), also served as `GET /v1/matrixcodes/openapi.yaml`.
+API: http://127.0.0.1:8081/v1/matrixcodes. [OpenAPI contract](src/main/resources/spec/openapi.yaml), also served as `GET /v1/matrixcodes/openapi.yaml`.
 
-Database connection settings: `DB_URL`, `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`. The Compose database is intentionally PostgreSQL 16 latest patch and loopback-only: existing PostgreSQL 16 data does not require a major-version upgrade. Defaults are for local development only. No sample data is inserted on startup. Before exposing this service beyond localhost, configure authentication, authorization, TLS, rate limits and secrets; this project is not an anonymously writable production service.
+Database connection settings: `DB_URL`, `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`. The Compose database is intentionally PostgreSQL 16 latest patch and loopback-only: existing PostgreSQL 16 data does not require a major-version upgrade. Defaults are for local development only. No sample data is inserted on startup. The HTTP listener binds to `127.0.0.1` by default. To expose it intentionally, set `SERVER_ADDRESS` (for example `0.0.0.0`) only after configuring authentication, authorization, TLS, rate limits and secrets; this project is not an anonymously writable production service. An optional `PORT` overrides port 8081.
 
 ## Examples
 
@@ -21,24 +21,24 @@ Database connection settings: `DB_URL`, `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB
 # Generate a QR code (no persistence)
 curl -f -o qr.png -H 'Content-Type: application/json' \
   -d '{"data":"Hello world","format":"qrcode","size":"400x400","type":"png"}' \
-  http://localhost:8081/v1/matrixcodes/generate
+  http://127.0.0.1:8081/v1/matrixcodes/generate
 
 # Decode an image (raw image body; optional ?format=qrcode)
 curl -f -H 'Content-Type: image/png' --data-binary @qr.png \
-  http://localhost:8081/v1/matrixcodes/decode
+  http://127.0.0.1:8081/v1/matrixcodes/decode
 
 # Discover supported formats
-curl -f http://localhost:8081/v1/matrixcodes/formats
+curl -f http://127.0.0.1:8081/v1/matrixcodes/formats
 
 # Generate a retail barcode
 curl -f -o ean.png -H 'Content-Type: application/json' \
   -d '{"data":"5901234123457","format":"ean13","size":"400x160","type":"png"}' \
-  http://localhost:8081/v1/matrixcodes/generate
+  http://127.0.0.1:8081/v1/matrixcodes/generate
 
 # Create stored metadata; Location points to the resource
 curl -fi -H 'Content-Type: application/json' \
   -d '{"data":"Milk","format":"qrcode","size":"300x300","type":"png"}' \
-  http://localhost:8081/v1/matrixcodes
+  http://127.0.0.1:8081/v1/matrixcodes
 ```
 
 The decode response contains `data` and canonical `format`. Retail symbologies may append / validate a checksum; Codabar start/stop characters are omitted by the reader. Without a format filter, equivalent UPC-A/EAN-13 symbols may be identified according to the reader's conventions. The decoder returns a single supported symbol from the first image frame. MaxiCode requires a tightly cropped, unrotated image. Code 39 uses its standard alphabet, not the ambiguous extended ASCII interpretation.
@@ -78,6 +78,6 @@ Existing persisted records and table schema are retained. The timestamp JSON key
 java -jar build/libs/matrixcodes-api-0.1.0-SNAPSHOT.jar
 ```
 
-The build pins Spring Boot 4.2.1, Kotlin 2.5.0, Gradle 9.9.4 (with distribution checksum) and ZXing 3.6.0; framework dependencies follow the Spring Boot BOM. Unit tests cover the 13 writable formats, all 40 standard QR versions, independent upstream fixtures for the three decode-only formats, GIF and invalid input. HTTP integration tests exercise a real application with PostgreSQL via Testcontainers, stateless round trips and persisted resource lifecycle. GitHub Actions runs tests and packages the jar on PRs and main.
+The build pins Spring Boot 4.2.1, Kotlin 2.5.0, Gradle 9.9.4 (with distribution checksum) and ZXing 3.6.0; framework dependencies follow the Spring Boot BOM. Unit tests cover the 13 writable formats, all 40 standard QR versions, independent upstream fixtures for the three decode-only formats, GIF and invalid input. HTTP integration tests exercise a real application with PostgreSQL via Testcontainers, stateless round trips and persisted resource lifecycle. GitHub Actions runs tests, packages the jar, then runs the documented Compose/bootRun example and checks the loopback binding on PRs and main.
 
 [GPL-3.0 license](LICENCE) · [Mislav Matoković](https://github.com/mmatokovic)
