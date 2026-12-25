@@ -1,7 +1,3 @@
--- Create the schema
---CREATE SCHEMA IF NOT EXISTS application;
-
--- Create the table
 CREATE TABLE IF NOT EXISTS matrixcode (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     data VARCHAR(4000) NOT NULL,
@@ -11,7 +7,3 @@ CREATE TABLE IF NOT EXISTS matrixcode (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     modified_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
-
--- Add constraint
--- ALTER TABLE matrixcode
--- ADD CONSTRAINT unique_data UNIQUE (data, size, format, type);
