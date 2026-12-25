@@ -6,7 +6,10 @@ import org.springframework.web.server.ResponseStatusException
 import java.util.Locale
 
 /** Explicit ZXing MultiFormatWriter/MultiFormatReader capabilities, not all barcode standards. */
-enum class CodeFormat(val zxing: BarcodeFormat, val writable: Boolean) {
+enum class CodeFormat(
+    val zxing: BarcodeFormat,
+    val writable: Boolean,
+) {
     QR_CODE(BarcodeFormat.QR_CODE, true),
     DATA_MATRIX(BarcodeFormat.DATA_MATRIX, true),
     AZTEC(BarcodeFormat.AZTEC, true),
@@ -22,7 +25,8 @@ enum class CodeFormat(val zxing: BarcodeFormat, val writable: Boolean) {
     ITF(BarcodeFormat.ITF, true),
     MAXICODE(BarcodeFormat.MAXICODE, false),
     RSS_14(BarcodeFormat.RSS_14, false),
-    RSS_EXPANDED(BarcodeFormat.RSS_EXPANDED, false);
+    RSS_EXPANDED(BarcodeFormat.RSS_EXPANDED, false),
+    ;
 
     val value get() = name.lowercase(Locale.ROOT).replace("_", "")
 
@@ -37,4 +41,8 @@ enum class CodeFormat(val zxing: BarcodeFormat, val writable: Boolean) {
     }
 }
 
-data class FormatCapability(val format: String, val generate: Boolean, val decode: Boolean = true)
+data class FormatCapability(
+    val format: String,
+    val generate: Boolean,
+    val decode: Boolean = true,
+)

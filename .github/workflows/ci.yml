@@ -22,12 +22,77 @@ jobs:
         with:
           cache-provider: basic
       - run: ./gradlew --no-daemon clean check bootJar
+      - name: Upload coverage and test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results
+          path: |
+            build/reports/jacoco/test/
+            build/test-results/test/
+          if-no-files-found: ignore
+      - name: Scan source for secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          exit-code: '1'
+          skip-dirs: .git,.gradle,.kotlin,.cache,_pgdata,build
+          cache: false
+      - name: Scan packaged runtime dependencies
+        id: runtime-scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          version: v0.77.0
+          skip-setup-trivy: true
+          # rootfs mode enables Trivy's nested JAR analyzer; fs mode does not.
+          scan-type: rootfs
+          scan-ref: build/libs
+          scanners: vuln
+          vuln-type: library
+          severity: HIGH,CRITICAL
+          ignore-unfixed: false
+          exit-code: '1'
+          format: json
+          list-all-pkgs: true
+          output: trivy-runtime.json
+      - name: Verify that the runtime JAR was actually scanned
+        if: always() && steps.runtime-scan.outcome != 'skipped'
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          report = json.loads(pathlib.Path("trivy-runtime.json").read_text())
+          results = [r for r in report.get("Results", []) if r.get("Type") == "jar"]
+          packages = {p["Name"] for r in results for p in r.get("Packages", [])}
+          expected = {"com.google.zxing:core", "org.springframework.boot:spring-boot", "org.postgresql:r2dbc-postgresql"}
+          assert expected <= packages, f"Runtime scan missed expected dependencies: {expected - packages}"
+          print(f"Identified {len(packages)} JVM runtime packages")
+          findings = [v for r in results for v in r.get("Vulnerabilities", [])]
+          for v in findings:
+              print(v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), v["Severity"])
+          assert not findings, "High/critical runtime vulnerability findings"
+          PY
+      - name: Upload runtime vulnerability scan
+        if: always() && steps.runtime-scan.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-vulnerability-scan
+          path: trivy-runtime.json
+          if-no-files-found: ignore
       - name: Smoke test local startup and loopback binding
         shell: bash
         run: |
           set -euo pipefail
           app_pid=
+          prod_pid=
           cleanup() {
+            if [[ -n "$prod_pid" ]]; then
+              kill "$prod_pid" 2>/dev/null || true
+              wait "$prod_pid" 2>/dev/null || true
+            fi
             if [[ -n "$app_pid" ]]; then
               kill "$app_pid" 2>/dev/null || true
               wait "$app_pid" 2>/dev/null || true
@@ -38,19 +103,19 @@ jobs:
           docker compose up -d --wait
           ./gradlew --no-daemon bootRun > "$RUNNER_TEMP/matrixcodes-boot.log" 2>&1 &
           app_pid=$!
-          ready=0
-          for attempt in {1..60}; do
-            if curl -fsS --max-time 2 http://127.0.0.1:8081/v1/matrixcodes/formats > /dev/null 2>&1; then
-              ready=1
-              break
-            fi
-            if ! kill -0 "$app_pid" 2>/dev/null; then break; fi
-            sleep 2
-          done
-          if [[ "$ready" != 1 ]]; then
-            cat "$RUNNER_TEMP/matrixcodes-boot.log"
-            exit 1
-          fi
+          wait_for_readiness() {
+            local port="$1" pid="$2" log="$3"
+            for attempt in {1..60}; do
+              if curl -fsS --max-time 2 "http://127.0.0.1:$port/actuator/health/readiness" > /dev/null 2>&1; then
+                return 0
+              fi
+              if ! kill -0 "$pid" 2>/dev/null; then break; fi
+              sleep 2
+            done
+            cat "$log"
+            return 1
+          }
+          wait_for_readiness 8081 "$app_pid" "$RUNNER_TEMP/matrixcodes-boot.log"
           listeners="$(ss -H -ltn 'sport = :8081' | awk '{print $4}')"
           case "$listeners" in
             "127.0.0.1:8081"|"[::ffff:127.0.0.1]:8081") ;;
@@ -62,3 +127,26 @@ jobs:
           curl -fsS -H 'Content-Type: image/png' --data-binary @"$RUNNER_TEMP/qr.png" \
             http://127.0.0.1:8081/v1/matrixcodes/decode |
             python3 -c 'import json,sys; assert json.load(sys.stdin) == {"data":"Hello world","format":"qrcode"}'
+
+          curl -fsS http://127.0.0.1:8081/actuator/health/liveness |
+            python3 -c 'import json,sys; assert json.load(sys.stdin) == {"status":"UP"}'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/actuator/env)" = 404
+
+          SPRING_PROFILES_ACTIVE=prod PORT=8082 java -jar build/libs/matrixcodes-api-0.1.0-SNAPSHOT.jar \
+            > "$RUNNER_TEMP/matrixcodes-prod.log" 2>&1 &
+          prod_pid=$!
+          wait_for_readiness 8082 "$prod_pid" "$RUNNER_TEMP/matrixcodes-prod.log"
+          curl -fsS -o /dev/null -H 'Content-Type: application/json' \
+            -d '{"data":"synthetic-payload-log-guard","format":"qrcode"}' \
+            http://127.0.0.1:8082/v1/matrixcodes/generate
+          python3 - "$RUNNER_TEMP/matrixcodes-prod.log" <<'PYLOG'
+          import json, pathlib, sys
+          text = pathlib.Path(sys.argv[1]).read_text()
+          records = [json.loads(line) for line in text.splitlines() if line.startswith("{")]
+          assert records and any(record.get("service", {}).get("name") == "matrixcodes-api" for record in records)
+          assert "synthetic-payload-log-guard" not in text
+          PYLOG
+
+          docker compose stop db
+          test "$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/actuator/health/readiness)" = 503
+          test "$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8081/actuator/health/liveness)" = 200
