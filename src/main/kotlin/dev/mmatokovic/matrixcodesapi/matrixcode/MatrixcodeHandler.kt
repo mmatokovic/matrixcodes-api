@@ -1,47 +1,40 @@
 package dev.mmatokovic.matrixcodesapi.matrixcode
 
-import kotlinx.coroutines.flow.Flow
-import org.springframework.http.MediaType.APPLICATION_JSON
-import org.springframework.stereotype.Component
-import org.springframework.web.reactive.function.server.*
-import org.springframework.web.reactive.function.server.ServerResponse.*
+import dev.mmatokovic.matrixcodesapi.codec.asResponse
+import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.*
 import java.net.URI
+import java.util.UUID
 
-@Component
-class MatrixcodeHandler(
-    private val matrixcodeService: MatrixcodeService) {
+@RestController
+@RequestMapping(value = ["/v1/matrixcode", "/v1/matrixcodes"])
+class MatrixcodeHandler(private val service: MatrixcodeService) {
+    @GetMapping(produces = [MediaType.APPLICATION_JSON_VALUE])
+    suspend fun list(@RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") limit: Int) =
+        service.list(page, limit)
 
-    private val validator = MatrixcodeValidator("spec/openapi.yaml")
-
-    suspend fun listMatrixcodes(request: ServerRequest): ServerResponse {
-        val matrixcodes: Flow<MatrixcodeResponse> = matrixcodeService.getMatrixcodes()
-        return ok().contentType(APPLICATION_JSON).bodyAndAwait(matrixcodes)
+    @PostMapping(consumes = [MediaType.APPLICATION_JSON_VALUE])
+    suspend fun create(@RequestBody request: MatrixcodeRequest): ResponseEntity<Void> {
+        val saved = service.create(request)
+        return ResponseEntity.created(URI.create(saved.url.toString())).build()
     }
 
-    suspend fun createMatrixcode(request: ServerRequest): ServerResponse {
-        validator.validate(request)
-        val matrixcode = request.awaitBody<MatrixcodeRequest>()
-        val savedMatrixcode = matrixcodeService.saveMatrixcode(matrixcode)
-        val location: URI = URI.create("/v1/matrixcode/${savedMatrixcode?.id}")
-        return created(location).buildAndAwait()
+    @GetMapping("/{id}", produces = [MediaType.APPLICATION_JSON_VALUE])
+    suspend fun find(@PathVariable id: UUID) = service.find(id)
+
+    @GetMapping("/{id}/image")
+    suspend fun image(@PathVariable id: UUID): ResponseEntity<ByteArray> = service.image(id).asResponse()
+
+    @PatchMapping("/{id}", consumes = [MediaType.APPLICATION_JSON_VALUE])
+    suspend fun update(@PathVariable id: UUID, @RequestBody request: MatrixcodePatch): ResponseEntity<Void> {
+        service.update(id, request)
+        return ResponseEntity.noContent().build()
     }
 
-    suspend fun findMatrixcodeById(request: ServerRequest): ServerResponse {
-        val matrixcodeId = request.pathVariable("id")
-        return matrixcodeService.getMatrixcode(matrixcodeId)?.let { ok().contentType(APPLICATION_JSON).bodyValueAndAwait(it) }
-            ?: notFound().buildAndAwait()
-    }
-
-    suspend fun updateMatrixcode(request: ServerRequest): ServerResponse {
-        val matrixcodeId = request.pathVariable("id")
-        val matrixcode = request.awaitBody<MatrixcodeRequest>()
-        return matrixcodeService.updateMatrixcode(matrixcodeId, matrixcode)?.let{ noContent().buildAndAwait() }
-            ?: notFound().buildAndAwait()
-    }
-
-    suspend fun deleteMatrixcode(request: ServerRequest): ServerResponse {
-        val matrixcodeId = request.pathVariable("id")
-        return matrixcodeService.deleteMatrixcode(matrixcodeId)?.let{ noContent().buildAndAwait() }
-            ?: notFound().buildAndAwait()
+    @DeleteMapping("/{id}")
+    suspend fun delete(@PathVariable id: UUID): ResponseEntity<Void> {
+        service.delete(id)
+        return ResponseEntity.noContent().build()
     }
 }

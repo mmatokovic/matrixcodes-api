@@ -1,384 +1,257 @@
 openapi: 3.0.3
 info:
   title: Matrixcodes API
-  description: JSON API for generating and decoding various matrix codes, including barcodes and QR codes
   version: 1.0.0
-externalDocs:
-  url: https://mmatokovic.dev/docs
-  description: Find more info here
+  description: |
+    Encode and decode 1D and 2D barcodes. The singular /v1/matrixcode
+    prefix is a compatibility alias for /v1/matrixcodes.
 servers:
-  - url: https://api.mmatokovic.dev/v1
-    description: Development server
+  - url: http://localhost:8081/v1
 paths:
-  /matrixcodes:
-    parameters:
-      - $ref: '#/components/parameters/x-flow-id'
-    post:
-      summary: Creates a matrix code
-      operationId: createMatrixcode
-      requestBody:
-        $ref: '#/components/requestBodies/MatrixcodeBody'
-      responses:
-        201:
-          description: Created
-          headers:
-            Location:
-              $ref: '#/components/headers/Location'
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Matrixcode"
-            image/*:
-              schema:
-                type: string
-                format: binary
-        400:
-          $ref: "#/components/responses/BadRequest"
-        406:
-          $ref: "#/components/responses/NotAcceptable"
-        422:
-          $ref: "#/components/responses/UnprocessableEntity"
-        429:
-          $ref: "#/components/responses/TooManyRequests"
-        default:
-          $ref: "#/components/responses/Default"
+  /matrixcodes/formats:
     get:
-      summary: Returns a list of matrix codes
-      operationId: listMatrixcodes
-      parameters:
-        - $ref: '#/components/parameters/format'
-        - $ref: '#/components/parameters/data'
-        - $ref: '#/components/parameters/type'
-        - $ref: '#/components/parameters/page'
-        - $ref: '#/components/parameters/fields'
-        - $ref: '#/components/parameters/sort'
+      operationId: listFormats
       responses:
-        200:
-          description: OK - Success!
+        '200':
+          description: Format capabilities
           content:
             application/json:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/Matrixcode"
-        400:
-          $ref: "#/components/responses/BadRequest"
-        404:
-          $ref: "#/components/responses/NotFound"
-        default:
-          $ref: "#/components/responses/Default"
-  /matrixcodes/{id}:
-    parameters:
-      - $ref: '#/components/parameters/x-flow-id'
-    get:
-      summary: Returns a matrix code by its ID
-      operationId: findMatrixcodeById
-      parameters:
-        - $ref: '#/components/parameters/id'
-        - $ref: '#/components/parameters/format'
-        - $ref: '#/components/parameters/fields'
+                  type: object
+                  required: [format, generate, decode]
+                  properties:
+                    format:
+                      $ref: '#/components/schemas/Format'
+                    generate: {type: boolean}
+                    decode: {type: boolean}
+  /matrixcodes/generate:
+    post:
+      operationId: generate
+      description: Generate a code without storing it. QR options are applicable only to qrcode.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerationRequest'
       responses:
-        200:
-          description: OK - Success!
+        '200':
+          $ref: '#/components/responses/Image'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+  /matrixcodes/decode:
+    post:
+      operationId: decode
+      description: Decode one supported symbol from the first frame. Uploads are limited to 4 MiB and 4 million pixels, maximum 4096 pixels per side.
+      parameters:
+        - name: format
+          in: query
+          schema:
+            $ref: '#/components/schemas/Format'
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema: {type: string, format: binary}
+          image/jpeg:
+            schema: {type: string, format: binary}
+          image/gif:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: Decoded symbol
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Matrixcode"
-            image/*:
+                type: object
+                required: [data, format]
+                properties:
+                  data: {type: string}
+                  format:
+                    $ref: '#/components/schemas/Format'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '413':
+          $ref: '#/components/responses/Problem'
+        '415':
+          $ref: '#/components/responses/Problem'
+        '422':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+  /matrixcodes:
+    get:
+      operationId: listMatrixcodes
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 20}
+      responses:
+        '200':
+          description: Stored matrix code metadata
+          content:
+            application/json:
               schema:
-                type: string
-                format: binary
-        400:
-          $ref: "#/components/responses/BadRequest"
-        404:
-          $ref: "#/components/responses/NotFound"
-        406:
-          $ref: "#/components/responses/NotAcceptable"
-        default:
-          $ref: "#/components/responses/Default"
-    patch:
-      summary: Update a matrix code by its ID
-      operationId: updateMatrixcode
-      parameters:
-        - $ref: '#/components/parameters/id'
+                type: array
+                items:
+                  $ref: '#/components/schemas/Matrixcode'
+        '400':
+          $ref: '#/components/responses/Problem'
+    post:
+      operationId: createMatrixcode
       requestBody:
-        $ref: '#/components/requestBodies/MatrixcodeBody'
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoredRequest'
       responses:
-        204:
-          $ref: "#/components/responses/NoContent"
-        400:
-          $ref: "#/components/responses/BadRequest"
-        404:
-          $ref: "#/components/responses/NotFound"
-        422:
-          $ref: "#/components/responses/UnprocessableEntity"
-        429:
-          $ref: "#/components/responses/TooManyRequests"
-        default:
-          $ref: "#/components/responses/Default"
+        '201':
+          description: Created
+          headers:
+            Location:
+              schema: {type: string, format: uri-reference}
+        '400':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
+  /matrixcodes/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: findMatrixcode
+      responses:
+        '200':
+          description: Stored metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Matrixcode'
+        '404':
+          $ref: '#/components/responses/Problem'
+    patch:
+      operationId: updateMatrixcode
+      description: Change specified fields; absent/null fields remain unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoredFields'
+      responses:
+        '204':
+          description: Updated
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
     delete:
-      summary: Deletes a matrix code by its ID
       operationId: deleteMatrixcode
-      parameters:
-        - $ref: '#/components/parameters/id'
       responses:
-        204:
-          $ref: "#/components/responses/NoContent"
-        429:
-          $ref: "#/components/responses/TooManyRequests"
-        default:
-          $ref: "#/components/responses/Default"
+        '204':
+          description: Deleted
+        '404':
+          $ref: '#/components/responses/Problem'
+  /matrixcodes/{id}/image:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      operationId: renderStoredMatrixcode
+      responses:
+        '200':
+          $ref: '#/components/responses/Image'
+        '400':
+          $ref: '#/components/responses/Problem'
+        '404':
+          $ref: '#/components/responses/Problem'
+        '429':
+          $ref: '#/components/responses/Problem'
 components:
-  responses:
-    NoContent:
-      description: No Content - Success, no data to return.
-    BadRequest:
-      description: Bad Request - Incorrect parameter values or syntax error in JSON.
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    NotFound:
-      description: Not found - The URI is invalid or the resource requested does not exist.
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    NotAcceptable:
-      description: Not Acceptable - URI is known but does not accept generating content with content-types that are not listed in the Accept header sent in the request
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    UnprocessableEntity:
-      description: Unprocessable Entity - Semantic error in provided data.
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    TooManyRequests:
-      description: Too Many Requests - Rate Limit Exceeded
-      headers:
-        X-Flow-Id:
-          $ref: '#/components/headers/X-Flow-ID'
-        Retry-After:
-          $ref: '#/components/headers/Retry-After'
-        X-Rate-Limit:
-          $ref: '#/components/headers/X-Rate-Limit'
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-    Default:
-      description: Unexpected error - An error object with 500 status code and default error message.
-      headers:
-        X-Flow-ID:
-          $ref: '#/components/headers/X-Flow-ID'
-      content:
-        application/problem+json:
-          schema:
-            $ref: '#/components/schemas/Problem'
-  headers:
-    X-Flow-ID:
-      description: >
-        The **X-Flow-ID** is a custom header containing a unique flow identifier that
-        was be passed to any further request. It can be used to investigate request
-        related log entries end events.
-      schema:
-        type: string
-        format: uuid
-        example: bf48ba35-149d-4b76-8ac9-d08d126b517f
-    Retry-After:
-      description: Specifies how long you must wait before making a new request, in seconds
-      schema:
-        type: string
-    X-Rate-Limit:
-      description: Shows the limit for the operation that you are performing
-      schema:
-        type: string
-    Location:
-      description: The URL of the resource.
-      schema:
-        type: string
-        format: url
-        example: /matrixcode/bf48ba35-149d-4b76-8ac9-d08d126b517f
   parameters:
-    x-flow-id:
-      name: X-Flow-Id
-      in: header
-      description: Used for troubleshooting.
-      required: false
-      schema:
-        type: string
-        format: uuid
-    id:
+    Id:
       name: id
       in: path
-      description: Id of a resource
       required: true
-      schema:
-        type: string
-        format: uuid
-    data:
-      name: data
-      in: query
-      description: Data which will be displayed in matrix code.
-      schema:
-        type: string
-    type:
-      name: type
-      in: query
-      description: Image type.
-      schema:
-        type: string
-    format:
-      name: format
-      in: query
-      description: matrix code format
-      required: false
-      schema:
-        type: string
-        default: qrcode
-        enum: [code128, pdf417, qrcode]
-    fields:
-      name: fields
-      in: query
-      description: Comma separated field names to be included.
-      required: false
-      schema:
-        type: string
-    page:
-      name: page
-      in: query
-      description: Pagination page number.
-      required: false
-      schema:
-        type: integer
-        default: 0
-    limit:
-      name: limit
-      in: query
-      description: Limit the number of results (per page).
-      required: false
-      schema:
-        type: integer
-        default: 20
-        maximum: 100
-    sort:
-      name: sort
-      in: query
-      description: >
-        Sorting fields separated by comma. Default order is Ascending (ASC),
-        minus(-) should be used in front of field name for Descending (DESC)
-        order.
-      required: false
-      schema:
-        type: string
-        default: -modified_at
-  requestBodies:
-    MatrixcodeBody:
-      description: A JSON object containing pet information
-      required: true
+      schema: {type: string, format: uuid}
+  responses:
+    Image:
+      description: Image with requested dimensions and output type
       content:
-        application/json:
+        image/png:
+          schema: {type: string, format: binary}
+        image/gif:
+          schema: {type: string, format: binary}
+    Problem:
+      description: Request could not be completed
+      content:
+        application/problem+json:
           schema:
             type: object
-            required: [data]
             properties:
-              data:
-                type: string
-                description: Data which will be displayed in matrix code.
-              size:
-                type: string
-                default: 200x200
-                description: Image size. Width x height.
-              format:
-                type: string
-                default: qrcode
-                description: Specifies matrix code format.
-              type:
-                type: string
-                default: gif
-                description: Image type.
+              type: {type: string, format: uri-reference}
+              title: {type: string}
+              status: {type: integer}
+              detail: {type: string}
+              instance: {type: string, format: uri-reference}
   schemas:
+    Format:
+      type: string
+      enum: [qrcode, datamatrix, aztec, pdf417, code128, code39, code93, codabar, ean8, ean13, upca, upce, itf, maxicode, rss14, rssexpanded]
+    WritableFormat:
+      type: string
+      enum: [qrcode, datamatrix, aztec, pdf417, code128, code39, code93, codabar, ean8, ean13, upca, upce, itf]
+    GenerationRequest:
+      type: object
+      required: [data]
+      properties:
+        data: {type: string, minLength: 1, maxLength: 8192}
+        format:
+          allOf:
+            - $ref: '#/components/schemas/WritableFormat'
+          default: qrcode
+        size:
+          type: string
+          pattern: '^[0-9]{2,4}[xX][0-9]{2,4}$'
+          default: 400x400
+          description: Exact WIDTHxHEIGHT, each 64..2048, at most 4 million pixels.
+        type: {type: string, enum: [png, gif], default: png}
+        qrVersion: {type: integer, minimum: 1, maximum: 40}
+        qrErrorCorrection: {type: string, enum: [L, M, Q, H]}
+    StoredFields:
+      type: object
+      properties:
+        data: {type: string, minLength: 1, maxLength: 4000}
+        size:
+          type: string
+          default: 200x200
+          description: Exact WIDTHxHEIGHT, each 64..2048, at most 4 million pixels.
+        format:
+          allOf:
+            - $ref: '#/components/schemas/WritableFormat'
+          default: qrcode
+        type: {type: string, enum: [png, gif], default: gif}
+    StoredRequest:
+      allOf:
+        - $ref: '#/components/schemas/StoredFields'
+        - type: object
+          required: [data]
     Matrixcode:
       type: object
       properties:
-        id:
-          type: string
-          format: uuid
-          description: Unique identifier of an Matrixcode.
-          example: bf48ba35-149d-4b76-8ac9-d08d126b517f
-        data:
-          description: Data which will be displayed in matrix code.
-          type: string
-        url:
-          description: URL which will be used to fetch matrix code.
-          type: string
-          format: url
-          example: https://api.mmatokovic.dev/v1/matrixcode/bf48ba35-149d-4b76-8ac9-d08d126b517f
-        size:
-          description: Image size. Width x height.
-          type: string
-          default: 200x200
-        format:
-          description: Specifies matrix code format.
-          type: string
-          default: qrcode
-        type:
-          description: Image type.
-          type: string
-          default: gif
-        created_at:
-          description: Creation date.
-          type: string
-          format: date-time
-        modified_at:
-          description: The last modified timestamp.
-          type: string
-          format: date-time
-    Problem:
-      type: object
-      properties:
-        type:
-          type: string
-          format: uri-reference
-          description: >
-            A URI reference that uniquely identifies the problem type only in the
-            context of the provided API. Opposed to the specification in RFC-9457,
-            it is neither recommended to be dereferenceable and point to a
-            human-readable documentation nor globally unique for the problem type.
-          default: about:blank
-          example: /some/uri-reference
-        title:
-          type: string
-          description: >
-            A short summary of the problem type. Written in English and readable
-            for engineers, usually not suited for non technical stakeholders and
-            not localized.
-          example: some title for the error situation
-        status:
-          type: integer
-          format: int32
-          description: >
-            The HTTP status code generated by the origin server for this occurrence
-            of the problem.
-          minimum: 100
-          maximum: 600
-          exclusiveMaximum: true
-        detail:
-          type: string
-          description: >
-            A human readable explanation specific to this occurrence of the
-            problem that is helpful to locate the problem and give advice on how
-            to proceed. Written in English and readable for engineers, usually not
-            suited for non technical stakeholders and not localized.
-          example: some description for the error situation
-        instance:
-          type: string
-          format: uri-reference
-          description: >
-            A URI reference that identifies the specific occurrence of the problem,
-            e.g. by adding a fragment identifier or sub-path to the problem type.
-            May be used to locate the root of this problem in the source code.
-          example: /some/uri-reference#specific-occurrence-context
+        id: {type: string, format: uuid}
+        data: {type: string}
+        url: {type: string, format: uri-reference}
+        size: {type: string, nullable: true}
+        format: {type: string, nullable: true}
+        type: {type: string, nullable: true}
+        created_at: {type: string, nullable: true, description: UTC local timestamp}
+        modified_at: {type: string, nullable: true, description: UTC local timestamp}

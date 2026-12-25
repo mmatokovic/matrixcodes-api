@@ -1,34 +1,83 @@
-# Matrix-codes API
+# Matrixcodes API
 
-Matrix Codes API is a versatile Reactive REST API for generating and decoding various matrix codes, including barcodes and QR codes.
+Kotlin / Spring Boot reactive REST API for encoding and decoding 1D barcodes and 2D matrix codes. Images are generated on demand; stateless encode/decode requests are not persisted. PostgreSQL stores only resources explicitly created through the CRUD endpoints.
 
-Built using Java 21 and the [Spring 3.2.4](https://spring.io/) using [Kotlin lang](https://kotlinlang.org/) TDD and leveraging:
-- [ZXing library](https://github.com/zxing/zxing) 
-- [OpenAPI specification](https://swagger.io/resources/open-api/)
-- [atlassian/swagger-request-validator-core](https://bitbucket.org/atlassian/swagger-request-validator)
-- [zalando/problem-spring-web library](https://github.com/zalando/problem-spring-web)
-- [API design guidelines](https://opensource.zalando.com/restful-api-guidelines/)
+## Run locally
 
-## Features
+Requires Java 21 and Docker (for PostgreSQL and integration tests).
 
-- Generate QR codes with customizable content.
-- Create barcodes for various types of data.
-- Decode matrix codes from images or scanned documents.
-- Simple and intuitive API endpoints for easy integration.
+```sh
+docker compose up -d --wait
+./gradlew bootRun
+```
 
-## Branches
+API: http://localhost:8081/v1/matrixcodes. [OpenAPI contract](src/main/resources/spec/openapi.yaml), also served as `GET /v1/matrixcodes/openapi.yaml`.
 
-Versatile API for generating and decoding various matrix codes, including barcodes and QR codes
+Database connection settings: `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. The Compose database is intentionally PostgreSQL 16 latest patch and loopback-only: existing PostgreSQL 16 data does not require a major-version upgrade. Defaults are for local development only. No sample data is inserted on startup. Before exposing this service beyond localhost, configure authentication, authorization, TLS, rate limits and secrets; this project is not an anonymously writable production service.
 
-- The `main` branch is where the site is automatically built from, and is the place to put changes relevant to the current version.
-- The `stage` branch is where we store changes that are related to the next release.
-- The `dev` branch is where we store changes that are related to the next release.
-- The `feature/` branch used for work on new feature.
+## Examples
 
-## License
+```sh
+# Generate a QR code (no persistence)
+curl -f -o qr.png -H 'Content-Type: application/json' \
+  -d '{"data":"Hello world","format":"qrcode","size":"400x400","type":"png"}' \
+  http://localhost:8081/v1/matrixcodes/generate
 
-[GPL-3.0 license](LICENSE)
+# Decode an image (raw image body; optional ?format=qrcode)
+curl -f -H 'Content-Type: image/png' --data-binary @qr.png \
+  http://localhost:8081/v1/matrixcodes/decode
 
-## Author Information
+# Discover supported formats
+curl -f http://localhost:8081/v1/matrixcodes/formats
 
-[Mislav Matoković](https://github.com/mmatokovic)
+# Generate a retail barcode
+curl -f -o ean.png -H 'Content-Type: application/json' \
+  -d '{"data":"5901234123457","format":"ean13","size":"400x160","type":"png"}' \
+  http://localhost:8081/v1/matrixcodes/generate
+
+# Create stored metadata; Location points to the resource
+curl -fi -H 'Content-Type: application/json' \
+  -d '{"data":"Milk","format":"qrcode","size":"300x300","type":"png"}' \
+  http://localhost:8081/v1/matrixcodes
+```
+
+The decode response contains `data` and canonical `format`. Retail symbologies may append / validate a checksum; Codabar start/stop characters are omitted by the reader. Without a format filter, equivalent UPC-A/EAN-13 symbols may be identified according to the reader's conventions. The decoder returns a single supported symbol from the first image frame.
+
+| Group | Generate and decode | Decode only |
+|---|---|---|
+| 2D | QR Code, Data Matrix (ECC 200), Aztec, PDF417 | MaxiCode |
+| 1D | Code 128, Code 39, Code 93, Codabar, EAN-8, EAN-13, UPC-A, UPC-E, ITF | GS1 DataBar (RSS-14 / RSS Expanded) |
+
+Standard QR versions 1–40 and error correction levels L/M/Q/H are selectable using optional `qrVersion` and `qrErrorCorrection` in stateless generation. The encoder chooses a fitting standard QR version otherwise. Format-specific content and capacity rules are enforced by ZXing. The API does **not** claim all variants of every symbology (e.g. Micro QR, rMQR, MicroPDF417, DMRE, postal codes or unsupported proprietary formats). See [ZXing supported formats](https://github.com/zxing/zxing) and the capabilities endpoint. Format aliases are case-insensitive and accept underscores/hyphens (e.g. `QR_CODE` or `qr-code`).
+
+Generate PNG or GIF (default PNG); decode PNG, JPEG or the first frame of GIF. Generated dimensions are exact, from 64–2048 pixels per side, maximum 4 million pixels total. Input images are limited to 4 MiB compressed, 4096 pixels per side and 4 million pixels total. Data length is limited to 8192 UTF-16 code units for stateless encoding (4000 when stored). Image processing is isolated from event-loop threads with four concurrent jobs; requests above processing capacity receive 429. Use sufficiently large and high-contrast images for reliable scanning.
+
+## Stored resources
+
+The legacy singular prefix `/v1/matrixcode` and the documented plural prefix `/v1/matrixcodes` are equivalent.
+
+| Method | Path (relative to prefix) | Purpose |
+|---|---|---|
+| GET | / | List metadata, `page=0&limit=20` (maximum limit 100) |
+| POST | / | Create metadata, return 201 and Location |
+| GET | /{id} | Read metadata |
+| GET | /{id}/image | Render stored code |
+| PATCH | /{id} | Update supplied fields, retain omitted fields |
+| DELETE | /{id} | Delete, return 204 or 404 |
+| GET | /formats | Supported formats and generation/decoding capabilities |
+| POST | /generate | Generate image |
+| POST | /decode | Decode image |
+| GET | /openapi.yaml | OpenAPI contract |
+
+Existing persisted records and table schema are retained. The timestamp JSON keys are `created_at` and `modified_at` (the original implementation's `modified_At` typo is corrected). New stored resources default to `qrcode`, `200x200` and `gif` for compatibility.
+
+## Build and verification
+
+```sh
+./gradlew clean check bootJar
+java -jar build/libs/matrixcodes-api-0.1.0-SNAPSHOT.jar
+```
+
+The build pins Spring Boot 4.2.1, Kotlin 2.5.0, Gradle 9.9.4 (with distribution checksum) and ZXing 3.6.0; framework dependencies follow the Spring Boot BOM. Unit tests cover the 13 writable formats, all 40 standard QR versions, GIF and invalid input. HTTP integration tests exercise a real application with PostgreSQL via Testcontainers, stateless round trips and persisted resource lifecycle. GitHub Actions runs tests and packages the jar on PRs and main.
+
+[GPL-3.0 license](LICENCE) · [Mislav Matoković](https://github.com/mmatokovic)
