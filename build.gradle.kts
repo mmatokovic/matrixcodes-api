@@ -32,6 +32,16 @@ dependencies {
     implementation("com.google.zxing:core:3.6.0")
     runtimeOnly("org.postgresql:r2dbc-postgresql")
 
+    // Remove these constraints when the PostgreSQL R2DBC driver selects a fixed SCRAM version.
+    constraints {
+        implementation("com.ongres.scram:scram-client:3.4") {
+            because("CVE-2026-53712: channel-binding authentication downgrade")
+        }
+        implementation("com.ongres.scram:scram-common:3.4") {
+            because("CVE-2026-53712: keep the SCRAM modules aligned")
+        }
+    }
+
     testImplementation("org.springframework.boot:spring-boot-starter-webflux-test")
     testImplementation("com.tngtech.archunit:archunit:1.5.1")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter")
