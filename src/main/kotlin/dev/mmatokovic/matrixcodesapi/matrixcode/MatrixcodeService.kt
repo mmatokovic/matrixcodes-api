@@ -18,7 +18,10 @@ class MatrixcodeService(
     private val repository: MatrixcodeRepository,
     private val codec: BarcodeCodec,
 ) {
-    suspend fun list(page: Int, limit: Int): List<MatrixcodeResponse> {
+    suspend fun list(
+        page: Int,
+        limit: Int,
+    ): List<MatrixcodeResponse> {
         if (page < 0 || limit !in 1..100) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "page must be non-negative and limit 1..100")
         }
@@ -32,18 +35,25 @@ class MatrixcodeService(
 
     suspend fun find(id: UUID): MatrixcodeResponse = get(id).response()
 
-    suspend fun image(id: UUID): GeneratedImage = get(id).let {
-        codec.generate(GenerateRequest(it.data, it.format ?: "qrcode", it.size ?: "200x200", it.type ?: "gif"))
-    }
+    suspend fun image(id: UUID): GeneratedImage =
+        get(id).let {
+            codec.generate(GenerateRequest(it.data, it.format ?: "qrcode", it.size ?: "200x200", it.type ?: "gif"))
+        }
 
-    suspend fun update(id: UUID, patch: MatrixcodePatch) {
+    suspend fun update(
+        id: UUID,
+        patch: MatrixcodePatch,
+    ) {
         val existing = get(id)
-        val candidate = normalized(MatrixcodeRequest(
-            patch.data ?: existing.data,
-            patch.size ?: existing.size,
-            patch.format ?: existing.format,
-            patch.type ?: existing.type,
-        ))
+        val candidate =
+            normalized(
+                MatrixcodeRequest(
+                    patch.data ?: existing.data,
+                    patch.size ?: existing.size,
+                    patch.format ?: existing.format,
+                    patch.type ?: existing.type,
+                ),
+            )
         repository.save(candidate.copy(id = id, createdAt = existing.createdAt))
     }
 
@@ -52,19 +62,21 @@ class MatrixcodeService(
         repository.deleteById(id)
     }
 
-    private suspend fun get(id: UUID): Matrixcode = repository.findById(id)
-        ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Matrix code not found")
+    private suspend fun get(id: UUID): Matrixcode =
+        repository.findById(id)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Matrix code not found")
 
     private suspend fun normalized(request: MatrixcodeRequest): Matrixcode {
         if (request.data.length > 4000) {
             throw ResponseStatusException(HttpStatus.BAD_REQUEST, "Stored data may contain at most 4000 characters")
         }
-        val spec = GenerateRequest(
-            request.data,
-            request.format ?: "qrcode",
-            request.size ?: "200x200",
-            request.type ?: "gif",
-        )
+        val spec =
+            GenerateRequest(
+                request.data,
+                request.format ?: "qrcode",
+                request.size ?: "200x200",
+                request.type ?: "gif",
+            )
         val resolved = codec.validate(spec)
         val now = LocalDateTime.now(ZoneOffset.UTC)
         return Matrixcode(

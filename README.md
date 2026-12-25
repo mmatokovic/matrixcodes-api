@@ -71,6 +71,16 @@ The legacy singular prefix `/v1/matrixcode` and the documented plural prefix `/v
 
 Existing persisted records and table schema are retained. The timestamp JSON keys are `created_at` and `modified_at` (the original implementation's `modified_At` typo is corrected). New stored resources default to `qrcode`, `200x200` and `gif` for compatibility.
 
+## Code conventions and architecture
+
+The project follows the [official Kotlin coding conventions](https://kotlinlang.org/docs/coding-conventions.html). EditorConfig and ktlint enforce a consistent style in Kotlin and Gradle Kotlin DSL files; `./gradlew ktlintFormat` formats and `./gradlew check` verifies it. ktlint is the Kotlin counterpart to Checkstyle; Kotlin data classes, properties and constructor injection remove the need for Lombok.
+
+The single application module is organized by feature: `codec` owns stateless encoding/decoding and format discovery; `matrixcode` owns stored metadata, controller, service and repository. ArchUnit tests keep controllers away from repositories and database drivers and keep codec independent of persistence. Avoid additional modules until independent responsibilities justify them.
+
+Logging is human-readable locally; with `SPRING_PROFILES_ACTIVE=prod` the built-in Spring Boot ECS formatter emits JSON to stdout. No custom log pipeline or OpenTelemetry dependency is required, and image bodies, barcode contents and request details are not logged. The standard `LOGGING_STRUCTURED_FORMAT_CONSOLE` environment setting can override the format.
+
+Health endpoints are available on the same loopback listener: `/actuator/health`, `/actuator/health/liveness` (application state only) and `/actuator/health/readiness` (application state and R2DBC connection). Only health is accessible, without component names or details; other management endpoints are disabled. The database is deliberately excluded from liveness so a DB outage does not trigger application restarts.
+
 ## Build and verification
 
 ```sh
@@ -78,6 +88,6 @@ Existing persisted records and table schema are retained. The timestamp JSON key
 java -jar build/libs/matrixcodes-api-0.1.0-SNAPSHOT.jar
 ```
 
-The build pins Spring Boot 4.2.1, Kotlin 2.5.0, Gradle 9.9.4 (with distribution checksum) and ZXing 3.6.0; framework dependencies follow the Spring Boot BOM. Unit tests cover the 13 writable formats, all 40 standard QR versions, independent upstream fixtures for the three decode-only formats, GIF and invalid input. HTTP integration tests exercise a real application with PostgreSQL via Testcontainers, stateless round trips and persisted resource lifecycle. GitHub Actions runs tests, packages the jar, then runs the documented Compose/bootRun example and checks the loopback binding on PRs and main.
+The build pins Spring Boot 4.2.1, Kotlin 2.5.0, Gradle 9.9.4 (with distribution checksum) and ZXing 3.6.0; framework dependencies follow the Spring Boot BOM. Unit tests cover the 13 writable formats, all 40 standard QR versions, independent upstream fixtures for the three decode-only formats, GIF and invalid input. HTTP integration tests exercise a real application with PostgreSQL via Testcontainers, stateless round trips and persisted resource lifecycle. GitHub Actions runs lint, architecture tests, unit and HTTP integration tests, then generates JaCoCo HTML/XML reports and requires at least 75% line coverage. It packages the jar, scans source and packaged dependencies with Trivy (high/critical findings fail the build), then verifies the documented Compose/bootRun example, loopback binding, health probes and production JSON logging on PRs and main. Coverage reports are available as workflow artifacts or locally under `build/reports/jacoco/test/`. Dependabot tracks Gradle and Actions updates.
 
 [GPL-3.0 license](LICENCE) · [Mislav Matoković](https://github.com/mmatokovic)

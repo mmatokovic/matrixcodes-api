@@ -7,5 +7,5 @@ import org.springframework.boot.runApplication
 class MatrixcodesApiApplication
 
 fun main(args: Array<String>) {
-	runApplication<MatrixcodesApiApplication>(*args)
+    runApplication<MatrixcodesApiApplication>(*args)
 }

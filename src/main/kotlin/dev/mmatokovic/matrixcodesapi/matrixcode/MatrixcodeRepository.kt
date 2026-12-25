@@ -7,5 +7,8 @@ import java.util.UUID
 
 interface MatrixcodeRepository : CoroutineCrudRepository<Matrixcode, UUID> {
     @Query("SELECT * FROM matrixcode ORDER BY modified_at DESC NULLS LAST, id LIMIT :limit OFFSET :offset")
-    fun listPage(limit: Int, offset: Long): Flow<Matrixcode>
+    fun listPage(
+        limit: Int,
+        offset: Long,
+    ): Flow<Matrixcode>
 }
