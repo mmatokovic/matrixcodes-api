@@ -58,8 +58,9 @@ class MatrixcodeService(
     }
 
     suspend fun delete(id: UUID) {
-        get(id)
-        repository.deleteById(id)
+        if (repository.deleteExisting(id) == 0) {
+            throw ResponseStatusException(HttpStatus.NOT_FOUND, "Matrix code not found")
+        }
     }
 
     private suspend fun get(id: UUID): Matrixcode =
