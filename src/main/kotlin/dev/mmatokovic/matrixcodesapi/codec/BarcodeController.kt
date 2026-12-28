@@ -1,7 +1,6 @@
 package dev.mmatokovic.matrixcodesapi.codec
 
 import org.springframework.core.io.ClassPathResource
-import org.springframework.http.CacheControl
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -48,6 +47,4 @@ fun GeneratedImage.asResponse(): ResponseEntity<ByteArray> =
     ResponseEntity
         .ok()
         .contentType(contentType)
-        .cacheControl(CacheControl.noStore())
-        .header("X-Content-Type-Options", "nosniff")
         .body(bytes)

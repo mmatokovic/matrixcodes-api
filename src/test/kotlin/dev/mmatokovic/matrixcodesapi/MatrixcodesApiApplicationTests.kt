@@ -39,6 +39,30 @@ class MatrixcodesApiApplicationTests(
     }
 
     @Test
+    fun securityHeadersAreAppliedToSuccessAndErrorResponses() {
+        client
+            .get()
+            .uri("/v1/matrixcodes/formats")
+            .exchange()
+            .expectStatus()
+            .isOk
+            .expectHeader()
+            .valueEquals("Cache-Control", "no-store")
+            .expectHeader()
+            .valueEquals("X-Content-Type-Options", "nosniff")
+        client
+            .get()
+            .uri("/v1/matrixcodes/not-a-uuid")
+            .exchange()
+            .expectStatus()
+            .isBadRequest
+            .expectHeader()
+            .valueEquals("Cache-Control", "no-store")
+            .expectHeader()
+            .valueEquals("X-Content-Type-Options", "nosniff")
+    }
+
+    @Test
     fun statelessRoundTrip() {
         val png =
             client
@@ -51,6 +75,10 @@ class MatrixcodesApiApplicationTests(
                 .isOk
                 .expectHeader()
                 .contentType(MediaType.IMAGE_PNG)
+                .expectHeader()
+                .valueEquals("Cache-Control", "no-store")
+                .expectHeader()
+                .valueEquals("X-Content-Type-Options", "nosniff")
                 .expectBody(ByteArray::class.java)
                 .returnResult()
                 .responseBody!!

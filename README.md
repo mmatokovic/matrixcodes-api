@@ -77,6 +77,8 @@ The project follows the [official Kotlin coding conventions](https://kotlinlang.
 
 The single application module is organized by feature: `codec` owns stateless encoding/decoding and format discovery; `matrixcode` owns stored metadata, controller, service and repository. ArchUnit tests keep controllers away from repositories and database drivers and keep codec independent of persistence. Avoid additional modules until independent responsibilities justify them.
 
+All HTTP responses include `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, in line with the [OWASP REST Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html#security-headers).
+
 Logging is human-readable locally; with `SPRING_PROFILES_ACTIVE=prod` the built-in Spring Boot ECS formatter emits JSON to stdout. No custom log pipeline or OpenTelemetry dependency is required, and image bodies, barcode contents and request details are not logged. The standard `LOGGING_STRUCTURED_FORMAT_CONSOLE` environment setting can override the format.
 
 Health endpoints are available on the same loopback listener: `/actuator/health`, `/actuator/health/liveness` (application state only) and `/actuator/health/readiness` (application state and R2DBC connection). Only health is accessible, without component names or details; other management endpoints are disabled. The database is deliberately excluded from liveness so a DB outage does not trigger application restarts.
