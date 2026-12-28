@@ -2,6 +2,7 @@ package dev.mmatokovic.matrixcodesapi
 
 import dev.mmatokovic.matrixcodesapi.codec.GenerateRequest
 import dev.mmatokovic.matrixcodesapi.matrixcode.MatrixcodeRequest
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -15,6 +16,10 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import org.testcontainers.junit.jupiter.Container
 import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
@@ -179,6 +184,38 @@ class MatrixcodesApiApplicationTests(
             .exchange()
             .expectStatus()
             .isNotFound
+    }
+
+    @Test
+    fun concurrentDeletesReportExactlyOneSuccess() {
+        val path =
+            client
+                .post()
+                .uri("/v1/matrixcodes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(MatrixcodeRequest("Concurrent delete"))
+                .exchange()
+                .expectStatus()
+                .isCreated
+                .returnResult(Void::class.java)
+                .responseHeaders.location!!
+                .path
+        val barrier = CyclicBarrier(2)
+        val delete =
+            Callable {
+                barrier.await(10, TimeUnit.SECONDS)
+                client
+                    .delete()
+                    .uri(path)
+                    .exchange()
+                    .returnResult(Void::class.java)
+                    .status
+                    .value()
+            }
+        Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+            val statuses = executor.invokeAll(listOf(delete, delete)).map { it.get() }.sorted()
+            assertEquals(listOf(204, 404), statuses)
+        }
     }
 
     @Test
