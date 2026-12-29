@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
-FROM eclipse-temurin:21.0.13.1_2-jdk-noble AS build
+FROM eclipse-temurin:24.0.2_12-jdk-noble AS build
 WORKDIR /workspace
 COPY gradlew build.gradle.kts settings.gradle.kts ./
 COPY gradle/ gradle/
 COPY src/ src/
 RUN --mount=type=cache,target=/root/.gradle ./gradlew --no-daemon bootJar
 
-FROM eclipse-temurin:21.0.13.1_2-jre-noble
+FROM eclipse-temurin:24.0.2_12-jre-noble
 RUN groupadd --system --gid 10001 matrixcodes && \
     useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin matrixcodes
 WORKDIR /app
