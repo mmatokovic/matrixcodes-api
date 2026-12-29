@@ -22,7 +22,7 @@ class BarcodeController(
     @PostMapping(
         "/generate",
         consumes = [MediaType.APPLICATION_JSON_VALUE],
-        produces = [MediaType.IMAGE_PNG_VALUE, MediaType.IMAGE_GIF_VALUE],
+        produces = [MediaType.IMAGE_PNG_VALUE, MediaType.IMAGE_GIF_VALUE, SVG_MEDIA_TYPE],
     )
     suspend fun generate(
         @RequestBody request: GenerateRequest,

@@ -5,6 +5,7 @@ import dev.mmatokovic.matrixcodesapi.codec.GenerateRequest
 import dev.mmatokovic.matrixcodesapi.codec.GeneratedImage
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
+import org.springframework.context.annotation.Profile
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.web.server.ResponseStatusException
@@ -14,6 +15,7 @@ import java.time.ZoneOffset
 import java.util.UUID
 
 @Service
+@Profile("!stateless")
 class MatrixcodeService(
     private val repository: MatrixcodeRepository,
     private val codec: BarcodeCodec,

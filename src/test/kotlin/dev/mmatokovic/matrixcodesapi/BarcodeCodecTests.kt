@@ -107,7 +107,7 @@ class BarcodeCodecTests {
                 GenerateRequest("x", format = "maxicode"),
                 GenerateRequest("x", format = "unknown"),
                 GenerateRequest("x", size = "9999x9999"),
-                GenerateRequest("x", type = "svg"),
+                GenerateRequest("x", type = "tiff"),
                 GenerateRequest("x", qrVersion = 41),
                 GenerateRequest("x", qrErrorCorrection = "Z"),
                 GenerateRequest("x", format = "code128", qrVersion = 1),
