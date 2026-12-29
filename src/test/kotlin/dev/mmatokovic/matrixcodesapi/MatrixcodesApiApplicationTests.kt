@@ -299,4 +299,49 @@ class MatrixcodesApiApplicationTests(
                 .isNotFound
         }
     }
+
+    @Test
+    fun storedSvgIsRendered() {
+        val location =
+            client
+                .post()
+                .uri("/v1/matrixcodes")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(MatrixcodeRequest("printable", "300x300", "qrcode", "svg"))
+                .exchange()
+                .expectStatus()
+                .isCreated
+                .returnResult(Void::class.java)
+                .responseHeaders.location!!
+        try {
+            client
+                .get()
+                .uri(location.toString())
+                .exchange()
+                .expectStatus()
+                .isOk
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo("svg")
+            client
+                .get()
+                .uri("$location/image")
+                .exchange()
+                .expectStatus()
+                .isOk
+                .expectHeader()
+                .contentType("image/svg+xml")
+                .expectHeader()
+                .valueEquals("Cache-Control", "no-store")
+                .expectHeader()
+                .valueEquals("X-Content-Type-Options", "nosniff")
+        } finally {
+            client
+                .delete()
+                .uri(location.toString())
+                .exchange()
+                .expectStatus()
+                .isNoContent
+        }
+    }
 }

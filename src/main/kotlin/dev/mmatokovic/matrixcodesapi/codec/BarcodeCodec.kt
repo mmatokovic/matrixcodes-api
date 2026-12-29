@@ -21,7 +21,6 @@ import org.springframework.web.server.ResponseStatusException
 import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.Locale
 import javax.imageio.ImageIO
@@ -93,25 +92,7 @@ class BarcodeCodec {
         process {
             val spec = resolve(request)
             val matrix = encode(request, spec)
-            val image = BufferedImage(spec.width, spec.height, BufferedImage.TYPE_BYTE_BINARY)
-            val graphics = image.createGraphics()
-            try {
-                graphics.color = Color.WHITE
-                graphics.fillRect(0, 0, image.width, image.height)
-            } finally {
-                graphics.dispose()
-            }
-            val left = (image.width - matrix.width) / 2
-            val top = (image.height - matrix.height) / 2
-            for (y in 0 until matrix.height) {
-                for (x in 0 until matrix.width) {
-                    if (matrix[x, y]) image.setRGB(left + x, top + y, Color.BLACK.rgb)
-                }
-            }
-            ByteArrayOutputStream().use { output ->
-                check(ImageIO.write(image, spec.type, output)) { "Configured image writer unavailable" }
-                GeneratedImage(output.toByteArray(), if (spec.type == "png") MediaType.IMAGE_PNG else MediaType.IMAGE_GIF)
-            }
+            BarcodeImageRenderer.render(matrix, spec.width, spec.height, spec.type)
         }
 
     suspend fun decode(
@@ -221,7 +202,7 @@ class BarcodeCodec {
             bad("Image dimensions must be 64..2048 pixels and at most 4 million pixels total")
         }
         val type = request.type.lowercase(Locale.ROOT)
-        if (type !in setOf("png", "gif")) bad("Output type must be png or gif")
+        if (type !in setOf("png", "gif", "svg")) bad("Output type must be png, gif or svg")
         if (format != CodeFormat.QR_CODE && (request.qrVersion != null || request.qrErrorCorrection != null)) {
             bad("QR options are only available for qrcode")
         }
