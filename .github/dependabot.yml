@@ -12,3 +12,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Keep container Java aligned with the Gradle toolchain and CI.
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
